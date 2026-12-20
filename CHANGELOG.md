@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-20
+
 ### Added
 
 - First version: the measured water level (cm against NAP, or the reference
@@ -29,3 +31,6 @@ the notes of the version's GitHub Release.
   hours), kept across restarts with the instants of the last reads in /data;
   a 5xx on the forecast of one location pauses only that forecast (an hour).
 - /data keeps only the configured locations.
+
+[Unreleased]: https://github.com/LM1LC3N7/gladys-dutch-water-levels/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/LM1LC3N7/gladys-dutch-water-levels/releases/tag/v0.1.1
