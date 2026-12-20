@@ -15,12 +15,12 @@ its only runtime dependency. It started from the official JavaScript template.
 
 ```bash
 npm install
-npm test                                  # node --test, the built-in runner
-node --test test/devices.test.js          # one file
-node --test --test-name-pattern "plug"    # tests whose name matches
+npm test                                  # node --test --test-timeout=60000
+node --test test/app.test.js              # one file
 npm run lint                              # ESLint
 npm run format:check                      # Prettier, as the CI runs it
-npm run format                            # Prettier, fix in place
+npm run cover                             # draws cover.png
+npm run mutants                           # mutation check of the guards (one at a time, memcap)
 npx github:GladysAssistant/integration-store .   # store admission checks
 ```
 
@@ -31,18 +31,33 @@ pushing.
 ## Architecture
 
 ```
-index.js                          SDK wiring only: handlers registered before connect()
-src/devices/index.js              registry of the device blueprints + dispatch helpers
-src/devices/<type>.js             one device type per file (buildDevice, onPoll, onSetValue...)
-src/scenes.js                     scene action handlers (manifest `scene_actions`)
-src/widgets.js                    dashboard widget handlers (manifest `widgets`)
+index.js                          the SDK, the /data store and the app, wired by src/wiring.js
+src/wiring.js                     every SDK handler, registered before connect()
+src/app.js                        scheduling (monotonic clock), reads, devices, states, status, buttons
+src/client.js                     the three calls of the WaterWebservices 2.0 and the 429/5xx pause
+src/http.js                       fetch: timeout, User-Agent from package.json, bounded body
+src/model.js                      parsers, values, Gladys devices and states (pure)
+src/store.js                      /data FileStore (unreadable != empty) and the checked state
 src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults) + normalization
-src/weather.js                    example driver (Open-Meteo)
+src/i18n.js                       status and button texts, the source credit
 gladys-assistant-integration.json manifest: name, config_schema, actions, image...
 docs/en.md, docs/fr.md            user documentation, re-hosted by Gladys (mandatory)
-test/                             node --test, against the SDK's fake Gladys (integration-sdk/testing)
+test/                             node --test on the SDK's fake Gladys, a fake service, a virtual clock
+test/kit/                         copied from gladys-testkit (fake HTTP server, clocks)
+scripts/                          cover.mjs, mutants.mjs + mutants.json
 .github/scripts/release.mjs       release helpers (manifest bump, changelog), tested in test/
 ```
+
+Rules of this integration (see TODO.md "Decisions"):
+
+- Every wait and pause runs on the monotonic clock; the wall clock only dates
+  /data and the age of the data (corrected by the server's `Date`).
+- Never read faster than the source: measurements once per interval (10 min
+  at least), forecasts once per 6 hours per location, the catalogue once a
+  week; each attempt is written to /data before its call.
+- A stale, missing or unreadable value is unknown, never 0.
+- No brand of the State where the integration names itself (store name,
+  devices, features); the Rijkswaterstaat name only credits the source.
 
 ## Rules
 

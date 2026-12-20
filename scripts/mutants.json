@@ -1,0 +1,206 @@
+[
+  {
+    "name": "a running pause does not stop a call",
+    "file": "src/client.js",
+    "from": "if (this.pausedUntil()) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "a 429 does not pause",
+    "file": "src/client.js",
+    "from": "if (status === 429 || status >= 500) {",
+    "to": "if (status >= 500) {"
+  },
+  {
+    "name": "a 5xx does not pause",
+    "file": "src/client.js",
+    "from": "if (status === 429 || status >= 500) {",
+    "to": "if (status === 429) {"
+  },
+  {
+    "name": "Retry-After ignored",
+    "file": "src/client.js",
+    "from": "retryAfterMs ?? growing",
+    "to": "growing"
+  },
+  {
+    "name": "no 6 h cap on a pause",
+    "file": "src/client.js",
+    "from": "Math.min(PAUSE_MAX, Math.max(PAUSE_MIN, retryAfterMs ?? growing))",
+    "to": "Math.max(PAUSE_MIN, retryAfterMs ?? growing)"
+  },
+  {
+    "name": "no 1 min floor on a pause",
+    "file": "src/client.js",
+    "from": "Math.max(PAUSE_MIN, retryAfterMs ?? growing)",
+    "to": "(retryAfterMs ?? growing)"
+  },
+  {
+    "name": "the pause does not grow",
+    "file": "src/client.js",
+    "from": "PAUSE_BASE * 2 ** (streak - 1)",
+    "to": "PAUSE_BASE"
+  },
+  {
+    "name": "an answer does not lift the pause",
+    "file": "src/client.js",
+    "from": "      this.pause = null;\n",
+    "to": "\n"
+  },
+  {
+    "name": "streamed body unbounded",
+    "file": "src/http.js",
+    "from": "if (size > maxBytes) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "announced body unbounded",
+    "file": "src/http.js",
+    "from": "Number.isFinite(announced) && announced > maxBytes",
+    "to": "false"
+  },
+  {
+    "name": "error body bound used for every answer",
+    "file": "src/http.js",
+    "from": "ok ? maxBytes : MAX_ERROR_BODY",
+    "to": "maxBytes"
+  },
+  {
+    "name": "Retry-After date read on the container clock",
+    "file": "src/http.js",
+    "from": "Number.isFinite(serverDate) ? serverDate : localNow",
+    "to": "localNow"
+  },
+  {
+    "name": "the levels read at every tick",
+    "file": "src/app.js",
+    "from": "mono + SLACK >= this.readDueAt()",
+    "to": "true"
+  },
+  {
+    "name": "no slack: a tick late every period",
+    "file": "src/app.js",
+    "from": "mono + SLACK >= this.readDueAt()",
+    "to": "mono >= this.readDueAt()"
+  },
+  {
+    "name": "a new code read at once",
+    "file": "src/app.js",
+    "from": "unread && !s.lastFailed ? MIN_READ_GAP",
+    "to": "unread && !s.lastFailed ? 0"
+  },
+  {
+    "name": "the attempt not written before the call",
+    "file": "src/app.js",
+    "from": "    s.lastFailed = true;\n    await this.save();\n",
+    "to": "    s.lastFailed = true;\n"
+  },
+  {
+    "name": "/data unreadable: read at once",
+    "file": "src/app.js",
+    "from": "? this.bootMono + this.intervalMs()",
+    "to": "? -Infinity"
+  },
+  {
+    "name": "forecasts every hour",
+    "file": "src/app.js",
+    "from": "last.ok ? FORECAST_INTERVAL : FORECAST_RETRY",
+    "to": "FORECAST_RETRY"
+  },
+  {
+    "name": "a location without forecast asked every hour",
+    "file": "src/app.js",
+    "from": "return no + NO_FORECAST_RETRY;",
+    "to": "return no + FORECAST_RETRY;"
+  },
+  {
+    "name": "network failures never stop a forecast round",
+    "file": "src/app.js",
+    "from": "if (networkFailures >= MAX_NETWORK_FAILURES) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "unknown codes not retried without them",
+    "file": "src/app.js",
+    "from": "if (error.kind !== 'unknown') break;",
+    "to": "break;"
+  },
+  {
+    "name": "the server Date ignored",
+    "file": "src/app.js",
+    "from": "this.skew = Math.abs(skew) <= MAX_SKEW ? skew : 0;",
+    "to": "this.skew = 0;"
+  },
+  {
+    "name": "a reconnection keeps the published states",
+    "file": "src/app.js",
+    "from": "this.gladys.forgetPublishedStates?.();",
+    "to": ""
+  },
+  {
+    "name": "the pause of /data not restored",
+    "file": "src/app.js",
+    "from": "this.client.restorePause(left, loaded.pause.streak);",
+    "to": ""
+  },
+  {
+    "name": "a stale level published",
+    "file": "src/model.js",
+    "from": "now - level.time <= STALE_AFTER",
+    "to": "true"
+  },
+  {
+    "name": "a level ahead of the clock believed",
+    "file": "src/model.js",
+    "from": "time <= now + ABERRANT_FUTURE",
+    "to": "true"
+  },
+  {
+    "name": "999999999 published",
+    "file": "src/model.js",
+    "from": "value >= LEVEL_MIN &&",
+    "to": ""
+  },
+  {
+    "name": "a gap value (99) published",
+    "file": "src/model.js",
+    "from": "if (quality === '99') {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "a stale forecast published",
+    "file": "src/model.js",
+    "from": "!(now - forecast.fetchedAt <= FORECAST_STALE) ||",
+    "to": ""
+  },
+  {
+    "name": "the 1 h forecast taken from any distance",
+    "file": "src/model.js",
+    "from": "d <= FORECAST_SNAP && d < distance",
+    "to": "d < distance"
+  },
+  {
+    "name": "/data instants in the future believed",
+    "file": "src/store.js",
+    "from": "return t !== null && t > 0 ? Math.min(t, now) : 0;",
+    "to": "return t !== null && t > 0 ? t : 0;"
+  },
+  {
+    "name": "a /data pause longer than 6 h believed",
+    "file": "src/store.js",
+    "from": "until: Math.min(until, now + PAUSE_MAX),",
+    "to": "until,"
+  },
+  {
+    "name": "an unreadable /data written over",
+    "file": "src/store.js",
+    "from": "if (this.state !== 'ok' || this.stopped) return Promise.resolve(false);",
+    "to": "if (this.stopped) return Promise.resolve(false);"
+  },
+  {
+    "name": "/data read unbounded",
+    "file": "src/store.js",
+    "from": "if (size > STATE_MAX_BYTES) throw",
+    "to": "if (false) throw"
+  }
+]

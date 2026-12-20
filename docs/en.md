@@ -1,61 +1,119 @@
-# Demo Devices Template
+# Dutch Water Levels
 
-This is the user documentation of the integration. Gladys re-hosts this file
-and shows a permanent **Documentation** link to it in the Configuration screen
-(in the user's language, with English as the fallback) — it is when
-configuring that the user needs it most. Keep the short onboarding hints in
-the `section` blocks of the manifest `config_schema`; put the long
-step-by-step (screenshots, troubleshooting…) here.
+> **Never tested against the real service by a Gladys installation yet.** The
+> calls were checked by hand against the WaterWebservices 2.0 on 2026-12-20;
+> the integration itself has only run against a fake service in its tests.
+> Feedback is welcome on the Gladys forum.
 
-## What you get
+**Not a warning system.** Follow the official water and flood messages of the
+Dutch authorities. This is an unofficial integration, not affiliated with, nor
+endorsed by, Rijkswaterstaat or the Dutch State.
 
-Six demo devices show up after installation: a weather station (real data
-from Open-Meteo), a switch, a dimmable light, a smart plug with power
-metering, a motion sensor and a camera.
+Source of the data: **Rijkswaterstaat, WaterWebservices** (public domain,
+Public Domain Mark 1.0). "Rijkswaterstaat" and "Waterinfo" are names of the
+State of the Netherlands, used here only to credit the source.
+
+## What it does
+
+For each location you choose (a tide gauge on the coast, a river gauge, a
+lock...), the integration brings into Gladys:
+
+| Feature                                                 | Unit | What it is                                                                                                                       |
+| ------------------------------------------------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Water level (cm NAP)                                    | cm   | The last measured level against NAP (Normaal Amsterdams Peil, the Dutch datum)                                                   |
+| Water level (cm MSL) / (cm, local reference) / (cm TAW) | cm   | The same, at the few locations that measure against another reference plane; each plane is its own feature, never mixed with NAP |
+| Measured at (Dutch time)                                | text | The date of the most recent level shown, e.g. `2026-12-20 13:40 CET`                                                             |
+| Forecast in 1 hour (cm NAP)                             | cm   | The forecast level one hour from now (the forecast point nearest to it, 10 minutes away at most)                                 |
+| Highest forecast, 48 h (cm NAP)                         | cm   | The highest level forecast over the next 48 hours (or until the end of the forecast, when it is shorter)                         |
+| Highest forecast at (Dutch time)                        | text | When that highest level is expected                                                                                              |
+
+The forecast features exist only where Rijkswaterstaat forecasts the water
+level (about 180 locations, mostly the coast and the large rivers). A device
+is named `Water level – <name of the location>`.
 
 ## Configuration
 
-1. Open the **Configuration** tab of the integration.
-2. Set the **latitude** and **longitude** the demo weather station should
-   observe (they default to Paris), and pick your temperature unit.
-   The **refresh interval** sets how often the weather station and the
-   plug's power are read: every 5 minutes by default, every minute at most.
-3. Save: the devices appear in the **Discovery** tab, ready to be added.
+1. Install the integration from the Gladys store, open its configuration.
+2. **Locations**: the codes of the locations, separated by commas, e.g.
+   `hoekvanholland, vlissingen, nijmegen.waal` (20 at most). A code is lower
+   case, words joined by dots. You may also type a name, e.g. `Hoek van
+Holland`: it must match one location only. The **Search locations** button
+   gives the codes: type a place or a river (`Nijmegen`, `Waal`, `Maas`).
+3. **Read interval**: 10 minutes (the default) to 60 minutes. The levels are
+   measured every 10 minutes: reading faster would bring nothing new.
+4. **Read the forecasts**: on by default. Off, no forecast call is made and no
+   forecast feature is published.
+5. Save, then open the **Discovery** tab and add the devices you want.
 
-The **Prefer the local connection** toggle drives the demo plug: it reports
-the channel it actually uses as a badge (local or cloud), with an orange dot
-when it runs degraded (local refused, cloud fallback).
+The **Test the locations** button shows the last values of every location,
+with the date of each measurement and the time of the next read. It reads the
+service only when a read is due anyway: clicking it does not make the
+integration read more often.
 
-## Actions
+## When it reads
 
-- **Test the weather provider** — performs a live request to Open-Meteo and
-  shows the current temperature and humidity under the button.
-- **Identify a device** — pick one of your devices in the list and it will
-  signal itself (the demo light "blinks" in the logs).
+- The measured levels of all the locations: **one call per interval**
+  (10 minutes or more). The call is made at the start, then once per interval.
+- The forecast of each location: **one call per location every 6 hours**
+  (Rijkswaterstaat computes its forecasts every 6 hours), one second apart.
+  A location without forecast is asked again a day later. A failed forecast is
+  tried again an hour later.
+- The list of locations (for the names and the search): about 1.6 MB, read
+  only when a name is configured or when you use the search, once a week at
+  most (an hour after a failure).
+- The instant of each attempt is written to `/data` **before** the call: a
+  restart, a reconnection to Gladys or a configuration saved again does not
+  make it read sooner. A location added to the configuration is read a minute
+  after the last read, not before.
+- After a **429** (too many requests) or a **5xx** (service unavailable),
+  every call pauses: for the time the service asks (`Retry-After`, between 1
+  minute and 6 hours), or 10 minutes, then 20, 40... up to 6 hours. The pause
+  is kept in `/data` across restarts. The status shows its end.
 
-## Scenes
+## What is published, and what is not
 
-The integration adds its own cards to the scene editor (Gladys 5.1 or
-later), under the **Integrations** category:
+- A measured level older than **3 hours** is not published as current: the
+  feature keeps its last value in Gladys, with its date, and the status counts
+  the locations "with a current water level".
+- A forecast read more than **12 hours** ago is not published any more.
+- A value the service marks as missing (`999999999`, quality code `99`), a
+  text, or a value out of the plausible range (−10 m to +100 m) is unknown:
+  it is never published as 0.
+- The service sends, for each location, every series it ever had (older
+  gauges included): the most recent measurement of each reference plane wins.
+- The age of the data is measured on the clock of the service (its `Date`
+  header): a container whose clock is wrong does not show old data as new.
 
-- **Motion detected** (trigger) — starts the scene when a demo motion sensor
-  sees something move. Optionally pick the sensor and what moved (person,
-  animal); left empty, any detection matches. The following actions can
-  read what moved with `{{triggerEvent.data.target}}`.
-- **Identify a device** (action) — makes the chosen device signal itself.
-  It returns whether the device could signal itself, so the following
-  actions can depend on it.
+## The status
 
-## Dashboard
+The connection status of the integration shows: the number of locations and
+how many have a current level, the interval, the pause or the last failure,
+unknown codes, names not found, locations without a measured level, forecasts
+not read, and the source. It is "connected" when at least one location has a
+current level, or when the last read worked.
 
-Add the **Demo status** widget to a dashboard: it shows the live
-temperature of the weather station and the power of the office plug, the
-connection the plug currently uses (orange when degraded) and the observed
-location. Its **Identify the light** button makes the demo light signal
-itself.
+## Limits
 
-## Troubleshooting
+- 20 locations at most; one call reads all of them.
+- An unknown code makes the service refuse the whole call: the integration
+  notes it ("Unknown location code") and reads the others again at once, in
+  the same round; the unknown code is not asked again until the configuration
+  changes or the integration restarts.
+- The forecasts are those of Rijkswaterstaat, without their uncertainty.
+- The levels are in cm; a level sensor in Gladys may show them in another
+  length unit on the dashboard.
+- `/data` unreadable (permissions, disk error): the file is not overwritten,
+  it is read again every 10 seconds, and the first read waits a full interval
+  (the instant of the last read is unknown). The status says so.
 
-The integration logs everything it does: check the integration logs from the
-Gladys UI (or `docker logs` on the host) with `LOG_LEVEL=debug` for the full
-detail.
+## Privacy
+
+No account, no key, no personal data: the calls carry only the location codes
+and the period of the forecast, and a User-Agent naming the integration.
+
+## Credits and marks
+
+Data: Rijkswaterstaat, WaterWebservices, public domain (Public Domain Mark
+1.0). "Rijkswaterstaat" and "Waterinfo" and the logo of the Dutch State belong
+to the State of the Netherlands; no logo is used. Unofficial integration, not
+affiliated with, nor endorsed by, Rijkswaterstaat. See `THIRD_PARTY_NOTICES.md`.

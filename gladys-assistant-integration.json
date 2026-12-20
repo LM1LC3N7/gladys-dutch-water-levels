@@ -1,177 +1,115 @@
 {
   "manifest_version": 1,
   "type": "device",
-  "name": "Demo Devices Template",
+  "name": "Dutch Water Levels",
   "description": {
-    "en": "Starter template showing sensors, a switch, a dimmable light and a smart plug.",
-    "fr": "Template de démarrage : capteurs, interrupteur, lampe variable et prise connectée."
+    "en": "Unofficial connector: measured and forecast water levels in the Netherlands.",
+    "fr": "Connecteur non officiel : hauteurs d'eau mesurées et prévues aux Pays-Bas."
   },
-  "version": "1.0.0",
-  "docker_image": "ghcr.io/gladysassistant/integration-template-js:1.0.0",
-  "gladys_version": ">=5.1.0",
-  "cover_image": "https://raw.githubusercontent.com/GladysAssistant/integration-template-js/master/cover.png",
-  "categories": ["lighting", "security", "environment"],
-  "transports": ["local", "cloud"],
+  "version": "0.1.0",
+  "docker_image": "ghcr.io/lm1lc3n7/gladys-dutch-water-levels:0.1.0",
+  "gladys_version": ">=5.3.0",
+  "cover_image": "https://raw.githubusercontent.com/LM1LC3N7/gladys-dutch-water-levels/main/cover.png",
+  "categories": ["environment"],
+  "countries": ["NL"],
+  "transports": ["cloud"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Dutch water levels in Gladys",
+        "fr": "Hauteurs d'eau néerlandaises dans Gladys"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Not a warning system: follow the official water and flood messages. Unofficial connector, not affiliated with Rijkswaterstaat. For each location you choose (Hoek van Holland, Nijmegen, Vlissingen...), it brings into Gladys the measured water level (cm against NAP, or the reference of the location), the date of the measurement and, where one exists, the forecast level in 1 hour and the highest forecast of the next 48 hours. Public open data, no account. Source: Rijkswaterstaat, WaterWebservices (public domain). The levels are read once per interval (10 minutes at least, their measurement step), each forecast once per 6 hours (an hour after a failure). Never tested against the real service by a Gladys installation yet.",
+        "fr": "Pas un système d'alerte : suivez les messages officiels sur l'eau et les crues. Connecteur non officiel, sans lien avec Rijkswaterstaat. Pour chaque lieu choisi (Hoek van Holland, Nimègue, Flessingue…), il amène dans Gladys la hauteur d'eau mesurée (en cm par rapport au NAP, ou à la référence du lieu), la date de la mesure et, quand elle existe, la hauteur prévue dans 1 heure et la plus haute prévue sur 48 heures. Données ouvertes publiques, sans compte. Source : Rijkswaterstaat, WaterWebservices (domaine public). Les hauteurs sont lues une fois par intervalle (10 minutes au moins, leur pas de mesure), chaque prévision une fois toutes les 6 heures (une heure après un échec). Jamais testé contre le vrai service par une installation Gladys pour l'instant."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://waterinfo.rws.nl/publiek/waterhoogte",
+          "label": {
+            "en": "Water level map (Waterinfo)",
+            "fr": "Carte des hauteurs d'eau (Waterinfo)"
+          }
+        },
+        {
+          "url": "https://github.com/LM1LC3N7/gladys-dutch-water-levels/blob/main/docs/fr.md",
+          "label": { "en": "Guide (French)", "fr": "Guide (français)" }
+        },
+        {
+          "url": "https://github.com/LM1LC3N7/gladys-dutch-water-levels/blob/main/docs/en.md",
+          "label": { "en": "Guide (English)", "fr": "Guide (anglais)" }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
+      "key": "locations",
+      "type": "string",
+      "label": { "en": "Locations", "fr": "Lieux" },
       "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+        "en": "Location codes, or names, separated by commas (20 at most). A name must match one location only; the \"Search locations\" button gives the codes.",
+        "fr": "Codes de lieux, ou noms, séparés par des virgules (20 au maximum). Un nom doit désigner un seul lieu ; le bouton « Chercher des lieux » donne les codes."
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
-    },
-    {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
-      },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
-    },
-    {
-      "key": "unit",
-      "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
-      "required": false,
-      "default": "celsius",
-      "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
-      ]
-    },
-    {
-      "key": "poll_frequency",
-      "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
-      "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+      "placeholder": {
+        "en": "hoekvanholland, nijmegen.waal",
+        "fr": "hoekvanholland, nijmegen.waal"
       },
       "required": false,
-      "default": 300,
-      "min": 60,
-      "max": 3600
+      "default": ""
+    },
+    {
+      "key": "poll_interval",
+      "type": "number",
+      "label": { "en": "Read interval (minutes)", "fr": "Intervalle de lecture (minutes)" },
+      "description": {
+        "en": "All the locations are read together. 10 minutes at least: the levels are measured every 10 minutes.",
+        "fr": "Tous les lieux sont lus ensemble. 10 minutes au moins : les hauteurs sont mesurées toutes les 10 minutes."
+      },
+      "required": false,
+      "default": 10,
+      "min": 10,
+      "max": 60
+    },
+    {
+      "key": "forecasts",
+      "type": "boolean",
+      "label": { "en": "Read the forecasts", "fr": "Lire les prévisions" },
+      "description": {
+        "en": "The forecast level in 1 hour and the highest of the next 48 hours, where Rijkswaterstaat forecasts one (one call per location every 6 hours).",
+        "fr": "La hauteur prévue dans 1 heure et la plus haute des 48 prochaines heures, là où Rijkswaterstaat en prévoit une (un appel par lieu toutes les 6 heures)."
+      },
+      "required": false,
+      "default": true
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
-      "timeout_seconds": 30
+      "key": "test_connection",
+      "timeout_seconds": 60,
+      "label": { "en": "Test the locations", "fr": "Tester les lieux" },
+      "description": {
+        "en": "Reads what is due (never sooner than the interval) and shows the last values of every location.",
+        "fr": "Lit ce qui est dû (jamais avant l'intervalle) et affiche les dernières valeurs de chaque lieu."
+      }
     },
     {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
-    }
-  ],
-  "scene_triggers": [
-    {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "search_locations",
+      "timeout_seconds": 60,
+      "label": { "en": "Search locations", "fr": "Chercher des lieux" },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "Finds the locations of a place or a river, with their codes.",
+        "fr": "Trouve les lieux d'une ville ou d'une rivière, avec leurs codes."
       },
       "fields": [
         {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
-        },
-        {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
-          "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
-          ]
-        }
-      ],
-      "variables": [
-        {
-          "key": "target",
+          "key": "query",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
-        }
-      ]
-    }
-  ],
-  "scene_actions": [
-    {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
-      },
-      "timeout_seconds": 15,
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
+          "label": { "en": "Place, river or code", "fr": "Lieu, rivière ou code" },
+          "placeholder": { "en": "e.g. Nijmegen", "fr": "ex. Nijmegen" },
           "required": true
         }
-      ],
-      "outputs": [
-        {
-          "key": "signalled",
-          "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
-        }
       ]
-    }
-  ],
-  "widgets": [
-    {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
-      },
-      "icon": "activity",
-      "action_timeout_seconds": 15
     }
   ]
 }
