@@ -138,3 +138,7 @@
   `OLDEST_BELIEVED` is an equivalent mutant: a date before 2000 is older than
   2 hours, so the freshness drops it anyway; kept as a cheap first filter of
   the historic series.
+
+## Next patch
+
+Next patch: r2 minors N1-N6 (unknown codes forgotten after 24 h and applied at once, tests for 3 survivors, manifest says CC0, one-word names, redundant status).
