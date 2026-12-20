@@ -82,8 +82,19 @@ export const PAUSE_MAX = 6 * 60 * 60_000;
 /** Without Retry-After: 10 minutes, doubling, up to 6 hours. */
 export const PAUSE_BASE = 10 * 60_000;
 
-/** A measurement older than this is not published as current. */
-export const STALE_AFTER = 3 * 60 * 60_000;
+/**
+ * A measurement older than this is not published as current (fiche: 2 hours).
+ * The real measurements arrive 20 to 70 minutes after their instant.
+ */
+export const STALE_AFTER = 2 * 60 * 60_000;
+/**
+ * The quality codes (Kwaliteitswaardecode) of a value that is published: the
+ * list Waterinfo shows, per the WaterWebservices page of Rijkswaterstaat
+ * ("00" normal, "10"/"20"/"25" interpolated in space, time or both, "30",
+ * "40"). "99" is a gap value; "50" (not plausible), "90" (deviating value)
+ * or any other code, or none, are left out.
+ */
+export const PUBLISHED_QUALITY = new Set(['00', '10', '20', '25', '30', '40']);
 /** A measurement this far ahead of the source clock is aberrant. */
 export const ABERRANT_FUTURE = 15 * 60_000;
 /** No measurement before this date is believed (the historic series of the answer). */

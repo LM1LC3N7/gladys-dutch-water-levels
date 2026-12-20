@@ -34,6 +34,7 @@ import {
   MAX_LIST_ENTRIES,
   OLDEST_BELIEVED,
   PLANES,
+  PUBLISHED_QUALITY,
   STALE_AFTER,
   TIME_ZONE,
 } from './constants.js';
@@ -137,13 +138,18 @@ const seriesOf = (body, max = 2000) => {
   return Array.isArray(list) ? list.slice(0, max) : [];
 };
 
-/** The measurements of a series: `[time, value]`, gap values (code 99) and aberrant ones dropped. */
-function pointsOf(series, max) {
+/**
+ * The measurements of a series: `[time, value]`. A value whose quality code is
+ * not one Waterinfo shows (PUBLISHED_QUALITY: "99" gap, "50" not plausible...)
+ * is dropped and counted in `tally.quality`; aberrant values are dropped too.
+ */
+function pointsOf(series, max, tally) {
   const list = own(series, 'MetingenLijst');
   const points = [];
   for (const m of Array.isArray(list) ? list.slice(0, max) : []) {
     const quality = own(own(m, 'WaarnemingMetadata'), 'Kwaliteitswaardecode');
-    if (quality === '99') {
+    if (!PUBLISHED_QUALITY.has(quality)) {
+      if (tally) tally.quality = (tally.quality ?? 0) + 1;
       continue;
     }
     const value = levelValue(own(own(m, 'Meetwaarde'), 'Waarde_Numeriek'));
@@ -173,9 +179,10 @@ function waterLevelPlane(series, processType) {
  * OphalenLaatsteWaarnemingen -> Map(code -> reading), for the codes asked
  * only. The answer carries every series of the location, historic ones
  * included (a gauge replaced in 1993...): per plane, the most recent
- * measurement wins; `now` (source clock) drops a date ahead of it.
+ * measurement wins; `now` (source clock) drops a date ahead of it. `tally`
+ * counts the values dropped for their quality code.
  */
-export function parseLatest(body, codes, now) {
+export function parseLatest(body, codes, now, tally = {}) {
   const wanted = new Set(codes);
   const readings = new Map();
   for (const series of seriesOf(body)) {
@@ -191,7 +198,7 @@ export function parseLatest(body, codes, now) {
       levels: [],
     };
     readings.set(code, reading);
-    for (const [time, value] of pointsOf(series, 50)) {
+    for (const [time, value] of pointsOf(series, 50, tally)) {
       if (!believable(time, now)) {
         continue;
       }
@@ -213,15 +220,16 @@ export function parseLatest(body, codes, now) {
 
 /**
  * OphalenWaarnemingen (forecast) -> the NAP points, sorted, one per instant
- * (the first series wins when two give the same instant), bounded.
+ * (the first series wins when two give the same instant), bounded. `tally`
+ * counts the values dropped for their quality code.
  */
-export function parseForecast(body) {
+export function parseForecast(body, tally = {}) {
   const byTime = new Map();
   for (const series of seriesOf(body, 20)) {
     if (waterLevelPlane(series, 'verwachting') !== FEATURES.LEVEL) {
       continue;
     }
-    for (const [time, value] of pointsOf(series, 1000)) {
+    for (const [time, value] of pointsOf(series, 1000, tally)) {
       if (!byTime.has(time)) {
         byTime.set(time, value);
       }
@@ -233,7 +241,8 @@ export function parseForecast(body) {
 /**
  * What a forecast says at `now` (source clock): the level in 1 hour (the
  * point nearest to now + 1 h, 10 minutes away at most) and the highest level
- * of the next 48 hours with its instant. Unknown (null) when the forecast is
+ * of the next 48 hours with its instant (as far as the forecast reaches: read
+ * every 6 hours, it covers about 42 hours just before the next read). Unknown (null) when the forecast is
  * stale (`fetchedAt`, wall clock) or does not reach that far.
  */
 export function forecastValues(forecast, now) {

@@ -164,7 +164,7 @@
   {
     "name": "a gap value (99) published",
     "file": "src/model.js",
-    "from": "if (quality === '99') {",
+    "from": "if (!PUBLISHED_QUALITY.has(quality)) {",
     "to": "if (false) {"
   },
   {
@@ -202,5 +202,95 @@
     "file": "src/store.js",
     "from": "if (size > STATE_MAX_BYTES) throw",
     "to": "if (false) throw"
+  },
+  {
+    "name": "r1 I1: freshness back to 3 h",
+    "file": "src/constants.js",
+    "from": "export const STALE_AFTER = 2 * 60 * 60_000;",
+    "to": "export const STALE_AFTER = 3 * 60 * 60_000;"
+  },
+  {
+    "name": "r1 I2: connected when the last read worked",
+    "file": "src/app.js",
+    "from": "return this.setStatus(fresh > 0, this.join(texts));",
+    "to": "return this.setStatus(fresh > 0 || (!this.lastError && !pausedUntil && this.readable().length > 0), this.join(texts));"
+  },
+  {
+    "name": "r1 I2: no reason when nothing is current",
+    "file": "src/app.js",
+    "from": "if (fresh === 0) texts.splice(texts.length - 1, 0, this.whyNoneCurrent());",
+    "to": ""
+  },
+  {
+    "name": "r1 M1: only 99 dropped",
+    "file": "src/model.js",
+    "from": "if (!PUBLISHED_QUALITY.has(quality)) {",
+    "to": "if (quality === '99') {"
+  },
+  {
+    "name": "r1 M1: dropped values not counted",
+    "file": "src/model.js",
+    "from": "if (tally) tally.quality = (tally.quality ?? 0) + 1;",
+    "to": ""
+  },
+  {
+    "name": "r1 M2: two tries only",
+    "file": "src/app.js",
+    "from": "const tries = codes.length + 1;",
+    "to": "const tries = 2;"
+  },
+  {
+    "name": "r1 M3: a forecast 5xx pauses the host",
+    "file": "src/client.js",
+    "from": "hostPauseOn5xx: false,",
+    "to": "hostPauseOn5xx: true,"
+  },
+  {
+    "name": "r1 M3: a local forecast 5xx stops the round",
+    "file": "src/app.js",
+    "from": "(failure.kind === 'server' && !failure.local)",
+    "to": "failure.kind === 'server'"
+  },
+  {
+    "name": "r1 M6: /data not pruned",
+    "file": "src/app.js",
+    "from": "    this.prune();\n",
+    "to": "\n"
+  },
+  {
+    "name": "r1 M7a: TAW on the NAP feature",
+    "file": "src/constants.js",
+    "from": "PLAATSLR: 'level-local',\n  TAW: 'level-taw',",
+    "to": "PLAATSLR: 'level-local',\n  TAW: 'level',"
+  },
+  {
+    "name": "r1 M7b: an older reading replaces the kept one",
+    "file": "src/app.js",
+    "from": "} else if (old.time > levels[index].time) {",
+    "to": "} else if (false) {"
+  },
+  {
+    "name": "r1 M7c: a new location a minute after a failed read",
+    "file": "src/app.js",
+    "from": "unread && !s.lastFailed ?",
+    "to": "unread ?"
+  },
+  {
+    "name": "r1 M7d: unknown codes asked again",
+    "file": "src/app.js",
+    "from": "return this.codes.filter((code) => !this.unknown.has(code));",
+    "to": "return this.codes;"
+  },
+  {
+    "name": "r1 M7e: redirections followed",
+    "file": "src/http.js",
+    "from": "redirect: 'error',",
+    "to": "redirect: 'follow',"
+  },
+  {
+    "name": "r1 M7f: isFresh without believable",
+    "file": "src/model.js",
+    "from": "Boolean(level) && believable(level.time, now) && now - level.time <= STALE_AFTER",
+    "to": "Boolean(level) && now - level.time <= STALE_AFTER"
   }
 ]

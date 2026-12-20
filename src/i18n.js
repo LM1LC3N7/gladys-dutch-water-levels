@@ -7,8 +7,8 @@
 import { dutchTime } from './model.js';
 
 export const SOURCE = {
-  en: 'Source: Rijkswaterstaat, WaterWebservices (public domain); unofficial integration, not affiliated with Rijkswaterstaat.',
-  fr: 'Source : Rijkswaterstaat, WaterWebservices (domaine public) ; intégration non officielle, sans lien avec Rijkswaterstaat.',
+  en: 'Source: Rijkswaterstaat, WaterWebservices (CC0); unofficial integration, not affiliated with Rijkswaterstaat.',
+  fr: 'Source : Rijkswaterstaat, WaterWebservices (CC0) ; intégration non officielle, sans lien avec Rijkswaterstaat.',
 };
 
 /** Why a read failed, by RwsError kind. */
@@ -48,9 +48,21 @@ export const T = {
     fr: `${locations} lieu(x), dont ${fresh} avec une hauteur d'eau actuelle, lus toutes les ${interval} min.`,
   }),
   failed: (r) => ({
-    en: `Last read failed (${r.en}); no value older than 3 hours is shown as current.`,
-    fr: `La dernière lecture a échoué (${r.fr}) ; aucune valeur de plus de 3 heures n'est montrée comme actuelle.`,
+    en: `Last read failed (${r.en}); no value older than 2 hours is shown as current.`,
+    fr: `La dernière lecture a échoué (${r.fr}) ; aucune valeur de plus de 2 heures n'est montrée comme actuelle.`,
   }),
+  latestOnly: (name, at) => ({
+    en: `No current water level (older than 2 hours is not shown): the latest measurement, of ${name}, dates from ${dutchTime(at)}.`,
+    fr: `Aucune hauteur d'eau actuelle (plus de 2 heures n'est pas montré) : la dernière mesure, de ${name}, date du ${dutchTime(at)}.`,
+  }),
+  noneReturned: {
+    en: 'No current water level: the service returned no measurement for these locations.',
+    fr: "Aucune hauteur d'eau actuelle : le service n'a renvoyé aucune mesure pour ces lieux.",
+  },
+  notReadYet: {
+    en: 'No current water level: no measurement read yet.',
+    fr: "Aucune hauteur d'eau actuelle : aucune mesure lue pour l'instant.",
+  },
   unknown: (codes) => ({
     en: `Unknown location code(s), not read: ${codes.join(', ')}.`,
     fr: `Code(s) de lieu inconnu(s), non lu(s) : ${codes.join(', ')}.`,

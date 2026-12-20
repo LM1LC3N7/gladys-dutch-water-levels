@@ -9,9 +9,12 @@
 Dutch authorities. This is an unofficial integration, not affiliated with, nor
 endorsed by, Rijkswaterstaat or the Dutch State.
 
-Source of the data: **Rijkswaterstaat, WaterWebservices** (public domain,
-Public Domain Mark 1.0). "Rijkswaterstaat" and "Waterinfo" are names of the
-State of the Netherlands, used here only to credit the source.
+Source of the data: **Rijkswaterstaat, WaterWebservices** (CC0, the
+Creative Commons zero declaration that Rijkswaterstaat applies to the content
+of the WaterWebservices; the dataset "Waterinfo Rijkswateren" is listed on
+data.overheid.nl under the Public Domain Mark 1.0). "Rijkswaterstaat" and
+"Waterinfo" are or may be protected names or marks, used here only to credit
+the source.
 
 ## What it does
 
@@ -24,7 +27,7 @@ lock...), the integration brings into Gladys:
 | Water level (cm MSL) / (cm, local reference) / (cm TAW) | cm   | The same, at the few locations that measure against another reference plane; each plane is its own feature, never mixed with NAP |
 | Measured at (Dutch time)                                | text | The date of the most recent level shown, e.g. `2026-12-20 13:40 CET`                                                             |
 | Forecast in 1 hour (cm NAP)                             | cm   | The forecast level one hour from now (the forecast point nearest to it, 10 minutes away at most)                                 |
-| Highest forecast, 48 h (cm NAP)                         | cm   | The highest level forecast over the next 48 hours (or until the end of the forecast, when it is shorter)                         |
+| Highest forecast, 48 h (cm NAP)                         | cm   | The highest level forecast up to 48 hours ahead, as far as the forecast reaches (see below)                                      |
 | Highest forecast at (Dutch time)                        | text | When that highest level is expected                                                                                              |
 
 The forecast features exist only where Rijkswaterstaat forecasts the water
@@ -66,19 +69,26 @@ integration read more often.
   make it read sooner. A location added to the configuration is read a minute
   after the last read, not before.
 - After a **429** (too many requests) or a **5xx** (service unavailable),
-  every call pauses: for the time the service asks (`Retry-After`, between 1
+  every call pauses (a 5xx on the forecast of one location pauses only that
+  forecast, retried an hour later; the other locations go on): for the time the service asks (`Retry-After`, between 1
   minute and 6 hours), or 10 minutes, then 20, 40... up to 6 hours. The pause
   is kept in `/data` across restarts. The status shows its end.
 
 ## What is published, and what is not
 
-- A measured level older than **3 hours** is not published as current: the
+- A measured level older than **2 hours** is not published as current (the
+  measurements usually arrive 20 to 70 minutes after their time): the
   feature keeps its last value in Gladys, with its date, and the status counts
   the locations "with a current water level".
 - A forecast read more than **12 hours** ago is not published any more.
 - A value the service marks as missing (`999999999`, quality code `99`), a
   text, or a value out of the plausible range (−10 m to +100 m) is unknown:
   it is never published as 0.
+- Only the quality codes that Waterinfo shows are published: `00` (normal),
+  `10`, `20`, `25` (interpolated in space, in time, or both), `30` and `40`,
+  as the WaterWebservices page of Rijkswaterstaat lists them. Any other code
+  (`50` not plausible, `90` deviating, …) or no code: the value is left out,
+  and the log counts the values left out.
 - The service sends, for each location, every series it ever had (older
   gauges included): the most recent measurement of each reference plane wins.
 - The age of the data is measured on the clock of the service (its `Date`
@@ -89,8 +99,11 @@ integration read more often.
 The connection status of the integration shows: the number of locations and
 how many have a current level, the interval, the pause or the last failure,
 unknown codes, names not found, locations without a measured level, forecasts
-not read, and the source. It is "connected" when at least one location has a
-current level, or when the last read worked.
+not read, and the source. It is "connected" only when at least one location
+has a current level (2 hours at most). When none has, it is not connected, even
+if the reads work (a frozen feed, no measurement returned), and the status
+says why: the date of the latest measurement kept and its location, or that the
+service returned no measurement.
 
 ## Limits
 
@@ -100,6 +113,13 @@ current level, or when the last read worked.
   the same round; the unknown code is not asked again until the configuration
   changes or the integration restarts.
 - The forecasts are those of Rijkswaterstaat, without their uncertainty.
+- "Highest forecast, 48 h": the forecast is read every 6 hours and covers 48
+  hours from that read, so just before the next read it reaches only about 42
+  hours ahead (about 36 hours after a failed read); at river locations with a
+  shorter forecast (about 29 hours at nijmegen.waal), up to its end.
+- About 30 locations of the catalogue have only a forecast of the water level
+  and no measurement: they cannot be chosen (the search does not list them),
+  since the integration starts from the measured level.
 - The levels are in cm; a level sensor in Gladys may show them in another
   length unit on the dashboard.
 - `/data` unreadable (permissions, disk error): the file is not overwritten,
@@ -113,7 +133,10 @@ and the period of the forecast, and a User-Agent naming the integration.
 
 ## Credits and marks
 
-Data: Rijkswaterstaat, WaterWebservices, public domain (Public Domain Mark
-1.0). "Rijkswaterstaat" and "Waterinfo" and the logo of the Dutch State belong
-to the State of the Netherlands; no logo is used. Unofficial integration, not
+Data: Rijkswaterstaat, WaterWebservices. Rijkswaterstaat states that the
+Creative Commons zero declaration (CC0) applies to the content of the
+WaterWebservices, so reuse is allowed unless a part states a copyright
+exception; the dataset "Waterinfo Rijkswateren" is listed on data.overheid.nl
+under the Public Domain Mark 1.0. "Rijkswaterstaat", "Waterinfo" and the logo
+of the Dutch State are or may be protected names or marks; no logo is used. Unofficial integration, not
 affiliated with, nor endorsed by, Rijkswaterstaat. See `THIRD_PARTY_NOTICES.md`.

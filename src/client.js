@@ -7,8 +7,10 @@
 //
 // A 429 or a 5xx pauses every call (one host), for the Retry-After asked
 // (read against the server's Date) or 10 minutes doubling, 1 minute to 6
-// hours. The pause runs on the monotonic clock; the app persists it in /data
-// as a wall-clock instant so a restart never shortens it.
+// hours. A 5xx on the forecast of one location pauses only that location
+// (the app retries it after an hour): the others and the levels go on. The
+// pause runs on the monotonic clock; the app persists it in /data as a
+// wall-clock instant so a restart never shortens it.
 // -----------------------------------------------------------------------------
 
 import {
@@ -115,8 +117,12 @@ export class RwsClient {
     }
   }
 
-  /** One call: refused while paused; a 429 or 5xx starts (or lengthens) the pause. */
-  async call(path, payload, maxBytes) {
+  /**
+   * One call: refused while paused; a 429, or a 5xx when `hostPauseOn5xx`,
+   * starts (or lengthens) the pause. A 5xx without it is a failure of this
+   * call only: the pause is neither started nor lifted.
+   */
+  async call(path, payload, maxBytes, { hostPauseOn5xx = true } = {}) {
     if (this.pausedUntil()) {
       throw new RwsError('limited', 'paused');
     }
@@ -127,6 +133,9 @@ export class RwsClient {
       throw err instanceof NetworkError ? new RwsError('network', err.message) : err;
     }
     const { status, retryAfterMs } = answer;
+    if (status >= 500 && !hostPauseOn5xx) {
+      throw new RwsError('server', `http ${status}`, { local: true });
+    }
     if (status === 429 || status >= 500) {
       const streak = Math.min(10, (this.pause?.streak ?? 0) + 1);
       const growing = PAUSE_BASE * 2 ** (streak - 1);
@@ -163,9 +172,14 @@ export class RwsClient {
     };
   }
 
-  /** The forecast series of a code: `{ body, serverDate }` (body null on 204: no forecast). */
+  /**
+   * The forecast series of a code: `{ body, serverDate }` (body null on 204:
+   * no forecast). A 5xx here pauses this location only, never the host.
+   */
   async forecast(code, from, to) {
-    const answer = await this.call(SERIES_PATH, forecastRequest(code, from, to), MAX_SERIES_BODY);
+    const answer = await this.call(SERIES_PATH, forecastRequest(code, from, to), MAX_SERIES_BODY, {
+      hostPauseOn5xx: false,
+    });
     if (answer.status === 204) {
       return { body: null, serverDate: answer.serverDate };
     }

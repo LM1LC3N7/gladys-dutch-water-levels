@@ -37,7 +37,9 @@ test('a POST with JSON, the User-Agent of the module, no redirection followed', 
   const srv = await serve(t, {
     routes: {
       [`POST ${LATEST_PATH}`]: ok,
-      [`POST ${SERIES_PATH}`]: reply(302, '', { location: 'http://127.0.0.1:1/' }),
+      // A redirection to a route of the same server that answers: followed, the
+      // call would succeed.
+      [`POST ${SERIES_PATH}`]: reply(307, '', { location: LATEST_PATH }),
     },
   });
   const answer = await postJson(LATEST_PATH, { a: 1 }, { maxBytes: 1000 });
@@ -46,6 +48,11 @@ test('a POST with JSON, the User-Agent of the module, no redirection followed', 
   assert.equal(srv.requests[0].headers['user-agent'], USER_AGENT);
   assert.equal(srv.requests[0].headers['content-type'], 'application/json');
   await assert.rejects(postJson(SERIES_PATH, {}, { maxBytes: 1000 }), { name: 'NetworkError' });
+  assert.deepEqual(
+    srv.requests.map((r) => r.path),
+    [LATEST_PATH, SERIES_PATH],
+    'the redirection is not followed',
+  );
 });
 
 test('a body past its bound is cut: announced, or streamed without a length', async (t) => {

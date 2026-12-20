@@ -13,6 +13,7 @@ import {
   deviceOf,
   dutchTime,
   forecastValues,
+  isFresh,
   levelValue,
   parseCatalogue,
   parseForecast,
@@ -204,4 +205,37 @@ test('devices: every feature the core accepts, a neutral name, ids without dots'
     device.features.find((f) => f.external_id.endsWith(`:${FEATURES.LEVEL}`)).unit,
     'cm',
   );
+});
+
+test('fresh: 2 hours at most, never ahead of the source clock by more than 15 minutes', () => {
+  assert.equal(isFresh({ time: NOW - 119 * MIN }, NOW), true);
+  assert.equal(isFresh({ time: NOW - 121 * MIN }, NOW), false);
+  // A date ahead of the source clock (a /data from a container whose clock ran ahead).
+  assert.equal(isFresh({ time: NOW + 14 * MIN }, NOW), true);
+  assert.equal(isFresh({ time: NOW + 16 * MIN }, NOW), false);
+  assert.equal(isFresh({ time: NOW + 3 * HOUR }, NOW), false);
+  assert.equal(isFresh(undefined, NOW), false);
+});
+
+test('quality codes: only those Waterinfo shows are kept, the others counted', () => {
+  const codes = ['00', '10', '20', '25', '30', '40', '99', '50', '90', '03', undefined];
+  const body = answer([
+    series({
+      code: 'a',
+      process: 'verwachting',
+      points: codes.map((q, i) => [NOW + i * 10 * MIN, 100 + i, q]),
+    }),
+  ]);
+  // The helper writes "00" for an undefined quality: remove it for the last point.
+  delete body.WaarnemingenLijst[0].MetingenLijst.at(-1).WaarnemingMetadata.Kwaliteitswaardecode;
+  const tally = {};
+  assert.deepEqual(
+    parseForecast(body, tally).map(([, v]) => v),
+    [100, 101, 102, 103, 104, 105],
+  );
+  assert.equal(tally.quality, 5);
+  const latest = answer([series({ code: 'a', points: [[NOW - 10 * MIN, 7, '50']] })]);
+  const t2 = {};
+  assert.equal(parseLatest(latest, ['a'], NOW, t2).get('a').levels.length, 0);
+  assert.equal(t2.quality, 1);
 });

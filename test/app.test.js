@@ -43,7 +43,7 @@ test('first start: one read of the levels and of the forecast, a device, its val
   const status = h.gladys.fake.connectionStatus;
   assert.equal(status.connected, true);
   assert.match(status.message.en, /1 with a current water level, read every 10 min/);
-  assert.match(status.message.en, /Source: Rijkswaterstaat, WaterWebservices \(public domain\)/);
+  assert.match(status.message.en, /Source: Rijkswaterstaat, WaterWebservices \(CC0\)/);
   assert.match(status.message.fr, /Source : Rijkswaterstaat/);
   // The request asks the measured water level of the code, in the format of the 2.0 API.
   const latest = h.svc.calls.find((c) => c.path === LATEST_PATH);
@@ -172,6 +172,7 @@ test('a 400 naming an unknown code: the others read in the same round, the code 
   );
   assert.equal(h.gladys.fake.connectionStatus.connected, true);
   await advance(h, 10 * MIN);
+  assert.equal(h.svc.count(LATEST_PATH), 3, 'one call: the unknown code is not sent again');
   assert.deepEqual(
     h.svc.calls.filter((c) => c.path === LATEST_PATH).at(-1).body.LocatieLijst,
     [{ Code: 'hoekvanholland' }, { Code: 'nijmegen.waal' }],
@@ -179,30 +180,50 @@ test('a 400 naming an unknown code: the others read in the same round, the code 
   );
 });
 
-test('a value older than 3 hours, a gap value, 999999999 or a text are never published', async (t) => {
+test('older than 2 hours, a gap value, 999999999, a text or an unpublished quality code: never published', async (t) => {
   const h = await setup({
-    config: { locations: 'old, gap, missing, text', forecasts: false },
+    config: { locations: 'old, recent, gap, missing, text, flagged, interp', forecasts: false },
     configure: (svc) => {
       const at = Date.UTC(2026, 11, 20, 11, 50);
       svc.latest = () =>
         json(
           answer([
-            series({ code: 'old', points: [[at - 4 * HOUR, 300]] }),
+            // The fiche cuts at 2 hours: 121 minutes is stale, 119 is current.
+            series({ code: 'old', points: [[Date.UTC(2026, 11, 20, 12, 0) - 121 * MIN, 300]] }),
+            series({ code: 'recent', points: [[Date.UTC(2026, 11, 20, 12, 0) - 119 * MIN, 301]] }),
             series({ code: 'gap', points: [[at, 0, '99']] }),
             series({ code: 'missing', points: [[at, 999999999]] }),
             series({ code: 'text', points: [[at, '12']] }),
+            // "50" not plausible, "90" deviating: Waterinfo does not show them.
+            series({
+              code: 'flagged',
+              points: [
+                [at - 10 * MIN, 41, '50'],
+                [at, 42, '90'],
+              ],
+            }),
+            // "25" interpolated in space and time: shown by Waterinfo, published.
+            series({ code: 'interp', points: [[at, 43, '25']] }),
           ]),
         );
     },
   });
   t.after(() => teardown(h));
-  for (const code of ['old', 'gap', 'missing', 'text']) {
+  for (const code of ['old', 'gap', 'missing', 'text', 'flagged']) {
     assert.equal(lastOf(h, code, 'level'), undefined, code);
   }
-  assert.equal(h.gladys.fake.states.length, 0);
+  assert.equal(lastOf(h, 'recent', 'level'), 301);
+  assert.equal(lastOf(h, 'interp', 'level'), 43);
   const status = h.gladys.fake.connectionStatus;
-  assert.match(status.message.en, /0 with a current water level/);
-  assert.match(status.message.en, /3 location\(s\) without a measured water level/);
+  assert.equal(status.connected, true);
+  assert.match(status.message.en, /2 with a current water level/);
+  assert.match(status.message.en, /4 location\(s\) without a measured water level/);
+  assert.ok(
+    h.logger.lines.some((l) =>
+      /3 value\(s\) of the levels left out for their quality code/.test(l),
+    ),
+    h.logger.lines.join('\n'),
+  );
   const ack = await h.gladys.fake.action('test_connection');
   assert.match(
     ack.data.message.en,
@@ -216,18 +237,168 @@ test('a value that became stale is never sent again, not even by a reconnection'
   h.svc.latest = () => json({}, 503);
   const count = () =>
     h.gladys.fake.states.filter((s) => s.device_feature_external_id.endsWith(':level')).length;
-  await advance(h, 2 * HOUR);
-  // Measured 2 h 20 ago, still fresh: a reconnection sends it again.
+  // Measured 20 minutes before the start: 119 minutes old here, still fresh.
+  await advance(h, 99 * MIN);
   const before = count();
   await h.app.connect(() => h.gladys.getConfig());
   await settle(h);
   assert.equal(count(), before + 1);
-  await advance(h, 2 * HOUR);
+  await advance(h, 2 * MIN);
   await h.app.connect(() => h.gladys.getConfig());
   await settle(h);
-  assert.equal(count(), before + 1, 'nothing once older than 3 h');
+  assert.equal(count(), before + 1, 'nothing once older than 2 h');
   assert.equal(h.gladys.fake.connectionStatus.connected, false);
   assert.match(h.gladys.fake.connectionStatus.message.en, /0 with a current water level/);
+});
+
+test('no current level is never "connected": 204, only 999999999, a frozen feed; then back', async (t) => {
+  const h = await setup({
+    config: { forecasts: false },
+    configure: (svc) => (svc.latest = () => json(null, 204)),
+  });
+  t.after(() => teardown(h));
+  const status = () => h.gladys.fake.connectionStatus;
+  assert.equal(h.svc.count(LATEST_PATH), 1);
+  assert.equal(status().connected, false);
+  assert.match(status().message.en, /the service returned no measurement for these locations/);
+  assert.match(status().message.fr, /le service n'a renvoyé aucune mesure/);
+  h.svc.latest = (codes) =>
+    json(answer([series({ code: codes[0], points: [[h.clock.now() - 20 * MIN, 999999999]] })]));
+  await advance(h, 10 * MIN);
+  assert.equal(h.svc.count(LATEST_PATH), 2);
+  assert.equal(status().connected, false);
+  assert.match(status().message.en, /returned no measurement/);
+  // The feed is frozen: every read works and brings the same 5-hour-old value, for hours.
+  const frozen = h.clock.now() - 5 * HOUR;
+  h.svc.latest = (codes) =>
+    json(answer([series({ code: codes[0], name: 'Hoek', points: [[frozen, 120]] })]));
+  for (let i = 0; i < 40; i += 1) await advance(h, 10 * MIN);
+  assert.equal(h.svc.count(LATEST_PATH), 42);
+  assert.equal(status().connected, false);
+  assert.match(
+    status().message.en,
+    /the latest measurement, of Hoek, dates from 2026-12-20 08:10 CET/,
+  );
+  assert.equal(lastOf(h, HVH, 'level'), undefined);
+  h.svc.latest = (codes) => json(latestFor(codes, h.clock.now()));
+  await advance(h, 10 * MIN);
+  assert.equal(status().connected, true);
+  assert.doesNotMatch(status().message.en, /No current water level/);
+});
+
+test('a 400 naming one unknown code at a time: tried again until the known ones are read', async (t) => {
+  const unknown = ['nope', 'nada', 'niks'];
+  const h = await setup({
+    config: { locations: 'nope, nada, niks, hoekvanholland', forecasts: false },
+    configure: (svc) => {
+      svc.latest = (codes) => {
+        const i = codes.findIndex((c) => unknown.includes(c));
+        return i >= 0
+          ? json({ [`locations[${i}]`]: `Locatie '${codes[i]}' niet gevonden.` }, 400)
+          : json(latestFor(codes, Date.UTC(2026, 11, 20, 12, 0)));
+      };
+    },
+  });
+  t.after(() => teardown(h));
+  assert.equal(h.svc.count(LATEST_PATH), 4, 'three refusals, then the read, in the same round');
+  assert.equal(lastOf(h, HVH, 'level'), 100);
+  assert.match(
+    h.gladys.fake.connectionStatus.message.en,
+    /Unknown location code\(s\), not read: nope, nada, niks/,
+  );
+});
+
+test('a 5xx on the forecast of one location pauses only it: the others go on at once', async (t) => {
+  const h = await setup({
+    config: { locations: 'a, b, c' },
+    configure: (svc) => {
+      svc.forecast = (code) =>
+        code === 'b'
+          ? json({ error: 'down' }, 500)
+          : json(forecastFor(code, Date.UTC(2026, 11, 20, 11, 50), 24));
+    },
+  });
+  t.after(() => teardown(h));
+  const calls = () => h.svc.calls.filter((c) => c.path === SERIES_PATH);
+  assert.deepEqual(
+    calls().map((c) => c.body.Locatie.Code),
+    ['a', 'b', 'c'],
+  );
+  assert.ok(calls()[2].at - calls()[0].at <= 5_000, 'c read seconds after a, not 10 min');
+  assert.equal(lastOf(h, 'c', 'forecast-1h'), 107);
+  assert.equal(h.app.client.pausedUntil(), 0, 'the host is not paused');
+  assert.doesNotMatch(h.gladys.fake.connectionStatus.message.en, /paused/);
+  assert.match(h.gladys.fake.connectionStatus.message.en, /1 forecast\(s\) not read this time/);
+  await advance(h, 10 * MIN);
+  assert.equal(h.svc.count(LATEST_PATH), 2, 'the levels go on');
+  await advance(h, 48 * MIN);
+  assert.equal(calls().length, 3);
+  await advance(h, 3 * MIN);
+  assert.deepEqual(
+    calls().map((c) => c.body.Locatie.Code),
+    ['a', 'b', 'c', 'b'],
+    'b alone, after the hour of a failure',
+  );
+});
+
+test('/data keeps only the configured locations', async (t) => {
+  const fs = memFs();
+  const h = await setup({ fs, config: { locations: 'hoekvanholland, nijmegen.waal' } });
+  t.after(() => teardown(h));
+  assert.equal(fs.state(STATE_PATH).readings.length, 2);
+  await h.gladys.fake.configUpdated({ locations: 'hoekvanholland' });
+  await settle(h);
+  await advance(h, 10 * MIN);
+  const saved = fs.state(STATE_PATH);
+  assert.deepEqual(
+    saved.readings.map((r) => r.code),
+    [HVH],
+  );
+  assert.deepEqual(
+    saved.forecasts.map(([code]) => code),
+    [HVH],
+  );
+  assert.deepEqual(
+    saved.forecastAt.map(([code]) => code),
+    [HVH],
+  );
+  assert.deepEqual(saved.attempted, [HVH]);
+  assert.deepEqual(
+    saved.known.map(([code]) => code),
+    [HVH],
+  );
+});
+
+test('an older measurement than the one kept never replaces it', async (t) => {
+  const h = await setup({ config: { forecasts: false } });
+  t.after(() => teardown(h));
+  assert.equal(lastOf(h, HVH, 'level'), 100);
+  // A later answer brings an older point (a lagging replica): ignored.
+  const older = h.clock.now() - 30 * MIN;
+  h.svc.latest = (codes) =>
+    json(answer([series({ code: codes[0], name: 'Place hoekvanholland', points: [[older, 90]] })]));
+  await advance(h, 10 * MIN);
+  assert.equal(h.svc.count(LATEST_PATH), 2);
+  assert.equal(lastOf(h, HVH, 'level'), 100);
+  assert.equal(lastOf(h, HVH, 'measured-at'), '2026-12-20 12:40 CET');
+});
+
+test('a location added after a failed read waits the full interval, not a minute', async (t) => {
+  const h = await setup({ config: { forecasts: false } });
+  t.after(() => teardown(h));
+  // A refusal (400 without location names): no pause, but the read failed.
+  h.svc.latest = () => json({ error: 'bad request' }, 400);
+  await advance(h, 10 * MIN);
+  assert.equal(h.svc.count(LATEST_PATH), 2);
+  await h.gladys.fake.configUpdated({
+    locations: 'hoekvanholland, nijmegen.waal',
+    forecasts: false,
+  });
+  await settle(h);
+  await advance(h, 2 * MIN);
+  assert.equal(h.svc.count(LATEST_PATH), 2, 'not a minute after a failed read');
+  await advance(h, 8 * MIN);
+  assert.equal(h.svc.count(LATEST_PATH), 3);
 });
 
 test('several planes are separate features; the most recent series wins', async (t) => {
@@ -241,6 +412,7 @@ test('several planes are separate features; the most recent series wins', async 
             series({ code: HVH, points: [[at - 10 * MIN, 50]] }),
             series({ code: HVH, points: [[at, 55]] }),
             series({ code: HVH, plane: 'MSL', points: [[at, 40]] }),
+            series({ code: HVH, plane: 'TAW', points: [[at, 30]] }),
             series({ code: HVH, plane: 'NAP', unit: 'm', points: [[at, 1]] }),
             series({ code: HVH, process: 'astronomisch', points: [[at, 999]] }),
           ]),
@@ -250,6 +422,7 @@ test('several planes are separate features; the most recent series wins', async 
   t.after(() => teardown(h));
   assert.equal(lastOf(h, HVH, 'level'), 55);
   assert.equal(lastOf(h, HVH, 'level-msl'), 40);
+  assert.equal(lastOf(h, HVH, 'level-taw'), 30, 'TAW on its own feature, never on NAP');
 });
 
 test('a location without forecast (204) is asked again only a day later', async (t) => {

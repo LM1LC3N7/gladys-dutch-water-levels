@@ -11,12 +11,17 @@ the WaterWebservices 2.0 of Rijkswaterstaat
 without a key, documented on
 <https://rijkswaterstaatdata.nl/ondersteuning-extern/waterwebservices/>.
 
-- **Licence of the data**: the dataset "Waterinfo Rijkswateren" is published
-  on data.overheid.nl under the **Public Domain Mark 1.0**
-  (<https://creativecommons.org/publicdomain/mark/1.0/>), checked on
-  2026-12-20. No attribution is required; the integration names its source
-  anyway, in the status, the test button, the documentation and the README:
-  "Source: Rijkswaterstaat, WaterWebservices (public domain)".
+- **Licence of the data**: the WaterWebservices page of Rijkswaterstaat
+  states (in Dutch, read on 2026-12-20) that the Creative Commons zero
+  declaration (**CC0**, <https://creativecommons.org/publicdomain/zero/1.0/>)
+  applies to the content of the WaterWebservices, so reuse is allowed unless a
+  part states a copyright exception (none is stated for the water levels). The
+  dataset "Waterinfo Rijkswateren" is also listed on data.overheid.nl under the
+  **Public Domain Mark 1.0**
+  (<https://creativecommons.org/publicdomain/mark/1.0/>). No attribution is
+  required; the integration names its source anyway, in the status, the test
+  button, the documentation and the README: "Source: Rijkswaterstaat,
+  WaterWebservices (CC0)".
 - **Fair use**: Rijkswaterstaat may limit unreasonable use. The integration
   reads the measurements once per interval (10 minutes at least, the step of
   the measurements), each forecast once per 6 hours (the step of the
@@ -25,8 +30,8 @@ without a key, documented on
 - **No warranty**: Rijkswaterstaat gives no guarantee on the data; neither
   does this integration. It is not a warning system.
 - **Names and marks**: "Rijkswaterstaat", "Waterinfo" and the logo of the
-  Dutch State (Rijkshuisstijl) belong to the State of the Netherlands. No
-  licence grants their use: this integration shows no logo, its name, its
+  Dutch State (Rijkshuisstijl) are or may be protected names or marks. No
+  licence grants their use (CC0 covers the data, not names or marks): this integration shows no logo, its name, its
   devices and its features carry no such name, and it is **an unofficial
   integration, not affiliated with, nor endorsed by, Rijkswaterstaat or the
   Dutch State**. The name appears only to credit the source.

@@ -9,9 +9,12 @@
 crues des autorités néerlandaises. Intégration non officielle, sans lien avec
 Rijkswaterstaat ni l'État néerlandais, et non approuvée par eux.
 
-Source des données : **Rijkswaterstaat, WaterWebservices** (domaine public,
-Public Domain Mark 1.0). « Rijkswaterstaat » et « Waterinfo » sont des noms de
-l'État néerlandais, cités ici seulement pour créditer la source.
+Source des données : **Rijkswaterstaat, WaterWebservices** (CC0, la
+déclaration Creative Commons zéro que Rijkswaterstaat applique au contenu des
+WaterWebservices ; le jeu « Waterinfo Rijkswateren » est publié sur
+data.overheid.nl sous la Public Domain Mark 1.0). « Rijkswaterstaat » et
+« Waterinfo » sont ou peuvent être des noms ou marques protégés, cités ici
+seulement pour créditer la source.
 
 ## Ce qu'elle fait
 
@@ -24,7 +27,7 @@ Pour chaque lieu choisi (un marégraphe de la côte, une échelle de rivière, u
 | Water level (cm MSL) / (cm, local reference) / (cm TAW) | cm    | La même, aux quelques lieux mesurés par rapport à un autre plan de référence ; chaque plan a sa propre fonction, jamais mélangée au NAP |
 | Measured at (Dutch time)                                | texte | La date de la hauteur la plus récente, par ex. `2026-12-20 13:40 CET` (heure néerlandaise)                                              |
 | Forecast in 1 hour (cm NAP)                             | cm    | La hauteur prévue dans une heure (le point de prévision le plus proche, à 10 minutes au plus)                                           |
-| Highest forecast, 48 h (cm NAP)                         | cm    | La hauteur la plus haute prévue sur les 48 prochaines heures (ou jusqu'à la fin de la prévision, si elle est plus courte)               |
+| Highest forecast, 48 h (cm NAP)                         | cm    | La hauteur la plus haute prévue jusqu'à 48 heures, aussi loin que va la prévision (voir plus bas)                                       |
 | Highest forecast at (Dutch time)                        | texte | Quand cette hauteur la plus haute est attendue                                                                                          |
 
 Les fonctions de prévision n'existent que là où Rijkswaterstaat prévoit la
@@ -69,20 +72,28 @@ plus souvent.
   nouveau ne font pas lire plus tôt. Un lieu ajouté à la configuration est lu
   une minute après la dernière lecture, pas avant.
 - Après un **429** (trop de requêtes) ou un **5xx** (service indisponible),
-  tous les appels sont en pause : le temps demandé par le service
+  tous les appels sont en pause (un 5xx sur la prévision d'un lieu ne met en
+  pause que cette prévision, relue une heure après ; les autres lieux
+  continuent) : le temps demandé par le service
   (`Retry-After`, entre 1 minute et 6 heures), ou 10 minutes, puis 20, 40…
   jusqu'à 6 heures. La pause est gardée dans `/data` d'un redémarrage à
   l'autre. Le statut affiche sa fin.
 
 ## Ce qui est publié, et ce qui ne l'est pas
 
-- Une hauteur mesurée de plus de **3 heures** n'est pas publiée comme
-  actuelle : la fonction garde sa dernière valeur dans Gladys, avec sa date,
+- Une hauteur mesurée de plus de **2 heures** n'est pas publiée comme
+  actuelle (les mesures arrivent d'habitude 20 à 70 minutes après leur
+  heure) : la fonction garde sa dernière valeur dans Gladys, avec sa date,
   et le statut compte les lieux « avec une hauteur d'eau actuelle ».
 - Une prévision lue il y a plus de **12 heures** n'est plus publiée.
 - Une valeur que le service marque manquante (`999999999`, code qualité
   `99`), un texte, ou une valeur hors de la plage plausible (−10 m à +100 m)
   reste inconnue : elle n'est jamais publiée comme 0.
+- Seuls les codes qualité que montre Waterinfo sont publiés : `00` (normale),
+  `10`, `20`, `25` (interpolée dans l'espace, dans le temps, ou les deux),
+  `30` et `40`, tels que la page WaterWebservices de Rijkswaterstaat les
+  liste. Tout autre code (`50` non plausible, `90` anormale…) ou aucun code :
+  la valeur est écartée, et le journal compte les valeurs écartées.
 - Le service envoie, pour chaque lieu, toutes les séries qu'il a eues
   (anciennes échelles comprises) : la mesure la plus récente de chaque plan de
   référence l'emporte.
@@ -94,8 +105,11 @@ plus souvent.
 Le statut de connexion de l'intégration affiche : le nombre de lieux et ceux
 qui ont une hauteur actuelle, l'intervalle, la pause ou le dernier échec, les
 codes inconnus, les noms introuvables, les lieux sans hauteur mesurée, les
-prévisions non lues, et la source. Il est « connecté » quand au moins un lieu a
-une hauteur actuelle, ou quand la dernière lecture a réussi.
+prévisions non lues, et la source. Il est « connecté » seulement quand au moins
+un lieu a une hauteur actuelle (2 heures au plus). Sinon il n'est pas connecté,
+même si les lectures réussissent (flux figé, aucune mesure renvoyée), et le
+statut dit pourquoi : la date de la dernière mesure gardée et son lieu, ou que
+le service n'a renvoyé aucune mesure.
 
 ## Limites
 
@@ -105,6 +119,14 @@ une hauteur actuelle, ou quand la dernière lecture a réussi.
   tour ; le code inconnu n'est plus demandé tant que la configuration ne
   change pas ou que l'intégration ne redémarre pas.
 - Les prévisions sont celles de Rijkswaterstaat, sans leur incertitude.
+- « Highest forecast, 48 h » : la prévision est lue toutes les 6 heures et
+  couvre 48 heures depuis cette lecture ; juste avant la lecture suivante, elle
+  ne va plus qu'à environ 42 heures (environ 36 heures après une lecture
+  échouée) ; aux lieux de rivière à prévision plus courte (environ 29 heures à
+  nijmegen.waal), jusqu'à sa fin.
+- Une trentaine de lieux du catalogue n'ont qu'une prévision de hauteur, sans
+  mesure : ils ne peuvent pas être choisis (la recherche ne les liste pas),
+  l'intégration partant de la hauteur mesurée.
 - Les hauteurs sont en cm ; un capteur de niveau de Gladys peut les afficher
   dans une autre unité de longueur sur le tableau de bord.
 - `/data` illisible (droits, erreur disque) : le fichier n'est pas écrasé, il
@@ -119,8 +141,12 @@ l'intégration.
 
 ## Crédits et marques
 
-Données : Rijkswaterstaat, WaterWebservices, domaine public (Public Domain
-Mark 1.0). « Rijkswaterstaat », « Waterinfo » et le logo de l'État néerlandais
-appartiennent à l'État néerlandais ; aucun logo n'est utilisé. Intégration non
+Données : Rijkswaterstaat, WaterWebservices. Rijkswaterstaat indique que la
+déclaration Creative Commons zéro (CC0) s'applique au contenu des
+WaterWebservices : la réutilisation est permise, sauf exception de droit
+d'auteur signalée pour une partie ; le jeu « Waterinfo Rijkswateren » est
+publié sur data.overheid.nl sous la Public Domain Mark 1.0. « Rijkswaterstaat »,
+« Waterinfo » et le logo de l'État néerlandais sont ou peuvent être des noms ou
+marques protégés ; aucun logo n'est utilisé. Intégration non
 officielle, sans lien avec Rijkswaterstaat et non approuvée par lui (not
 affiliated). Voir `THIRD_PARTY_NOTICES.md`.

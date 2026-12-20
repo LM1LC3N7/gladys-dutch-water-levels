@@ -18,9 +18,6 @@
       hours, align the reads on them.
 - [ ] No rate limit is published ("fair use"); 429 and Retry-After are
       handled anyway, 5xx pause too.
-- [ ] Some river locations have a shorter forecast (nijmegen.waal: about
-      29 hours on 2026-12-20): "Highest forecast, 48 h" is then the highest
-      until the end of the forecast (said in the docs).
 - [ ] A location with two forecast series for the same instant: the first
       series wins (never seen on 2026-12-20).
 
@@ -47,6 +44,14 @@
   to identify beyond the User-Agent); dataset "Waterinfo Rijkswateren" under
   the Public Domain Mark 1.0 (data.overheid.nl, modified 2026-08-05). The
   source is still credited (status, test button, docs, README, notices).
+- **Licence wording (review r1, M8)**: the WaterWebservices page
+  (`rijkswaterstaatdata.nl/ondersteuning-extern/waterwebservices/`, read again
+  on 2026-12-20) says "Op de inhoud van de WaterWebservices is de Creative
+  Commons zero verklaring (CC0) van toepassing", reuse allowed unless a part
+  states a copyright exception. Both are cited: CC0 for the service (the
+  status says "WaterWebservices (CC0)"), Public Domain Mark 1.0 for the
+  data.overheid.nl dataset. Marks: "are or may be protected" (no trademark
+  page read), never "belong to"; CC0 covers the data, not names or marks.
 - **No logo**: the only logo is the one of the Dutch State (Rijkshuisstijl),
   for which no licence grants any right. The cover is a generic drawing (a
   tide gauge and waves); the store name ("Dutch Water Levels"), the device
@@ -72,7 +77,8 @@
   `lastFailed: true` until it succeeds) is saved to /data before the call. A
   failed save does not block the read (a read of open data harms nothing); an
   unreadable /data makes the first read wait a full interval.
-- **One pause for the host** after 429 or 5xx: Retry-After (seconds, or an
+- **One pause for the host** after 429 or 5xx (except a 5xx on a forecast,
+  below): Retry-After (seconds, or an
   HTTP date read against the server's `Date`) bounded to 1 min..6 h, else
   10 min doubling to 6 h; any other answer lifts it. A forecast round stops on
   it; three network failures in a row stop the round and the locations left
@@ -81,7 +87,8 @@
   indexes; they are kept aside for this configuration and the call is made
   once more without them, in the same round. A 400 that names nothing else is
   a refusal (`http`), not "unknown".
-- **Freshness**: a measurement older than 3 h, or ahead of the source clock
+- **Freshness**: a measurement older than 2 h (fiche § 4; review r1, I1: the
+  real measurements arrive 23 to 70 min late, so 2 h leaves 50 min), or ahead of the source clock
   by more than 15 min, is not published; a forecast read more than 12 h ago is
   not published. The source clock is the container clock corrected by the
   `Date` of the last answer (bounded to 7 days).
@@ -92,3 +99,42 @@
   future brought back to now, pauses capped at 6 h).
 - **Left out of 0.1.0**: scene triggers (see Ideas).
 - **`.github/workflows` untouched** (template).
+- **Connected (review r1, I2)**: the status is connected only while at least
+  one configured location has a current level (`fresh > 0`), whatever the
+  success of the reads: a frozen feed, a 204 or only missing values for
+  hours are "not connected". When no location is current the status says why:
+  the date and the location of the latest measurement kept, else "the service
+  returned no measurement", else "no measurement read yet". A /data
+  unreadable at start (first read an interval later) is not connected either.
+- **Quality codes (review r1, M1)**: the WaterWebservices page says that
+  Waterinfo shows only the codes `["00","10","20","25","30","40"]` and that
+  `99` is a gap value; the Aquo list it links
+  (`aquo_kwaliteitsoordeelcodes.xlsx`, read on 2026-12-20): 00 normal, 10
+  interpolated in space, 20 in time, 25 in space and time, 50 not plausible,
+  90 deviating value approved after validation, 99 gap (30 and 40 are not in
+  that list, but Waterinfo shows them). The integration publishes exactly the
+  Waterinfo list (`PUBLISHED_QUALITY`); any other code, or none, is left out,
+  and the number left out is logged when it changes (the answer also carries
+  old series, so it is not a warning).
+- **Unknown codes named one at a time (review r1, M2)**: the call is made
+  again while a 400 names unknown codes, at most once per code plus one (each
+  try removes at least one code). The real service names them all at once.
+- **A 5xx on a forecast (review r1, M3)**: pauses that location only (its
+  forecast waits the hour of a failure), never the host: the levels and the
+  other forecasts go on. A 429 still pauses the host (a rate limit is the
+  host's). Three 5xx or network failures in a row still stop the round.
+- **Forecast-only locations (review r1, M4)**: about 30 catalogue locations
+  have a forecast and no measurement; they are not offered (said in Limits).
+- **"Highest forecast, 48 h" (review r1, M5)**: name kept (the horizon asked
+  is 48 h); the docs say it reaches only about 42 h just before the next 6-hour
+  read (about 36 h after a failure), and to the end of a shorter forecast.
+- **/data pruned (review r1, M6)**: each save drops the readings, forecasts,
+  attempts and known features of locations no longer configured, once the
+  configuration is known and every name is resolved (a name waiting for the
+  catalogue keeps its data).
+- **Mutants (review r1, M7)**: tests added for TAW, an older reading,
+  the gap after a failed read, an unknown code never sent again, a
+  redirection to a live route, a date ahead in `isFresh`. Removing
+  `OLDEST_BELIEVED` is an equivalent mutant: a date before 2000 is older than
+  2 hours, so the freshness drops it anyway; kept as a cheap first filter of
+  the historic series.

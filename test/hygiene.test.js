@@ -11,7 +11,7 @@ import { join, relative } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
-import { USER_AGENT } from '../src/constants.js';
+import { PUBLISHED_QUALITY, STALE_AFTER, USER_AGENT } from '../src/constants.js';
 import { FEATURE_DEFS, deviceOf } from '../src/model.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -131,4 +131,29 @@ test('the units are the ones the core lists for the level sensor category', () =
     assert.equal(def.unit, 'cm');
     if (byCategory) assert.ok(byCategory[def.category].includes(def.unit));
   }
+});
+
+test('the docs say what the code does: freshness, licence, marks, limits', () => {
+  const read = (f) => readFileSync(join(ROOT, f), 'utf8');
+  const hours = STALE_AFTER / 3_600_000;
+  const en = read('docs/en.md');
+  const fr = read('docs/fr.md');
+  const readme = read('README.md');
+  const notices = read('THIRD_PARTY_NOTICES.md');
+  assert.match(en, new RegExp(`older than \\*\\*${hours} hours\\*\\*`));
+  assert.match(fr, new RegExp(`plus de \\*\\*${hours} heures\\*\\*`));
+  assert.match(readme, new RegExp(`older than ${hours} hours`));
+  for (const text of [en, fr, readme, notices]) {
+    assert.match(text, /CC0/);
+    assert.match(text, /Public Domain Mark 1\.0/);
+    assert.doesNotMatch(text, /belong to the State|appartiennent à l'État/);
+  }
+  assert.match(en, /are or may be protected/);
+  assert.match(fr, /sont ou peuvent être des noms ou\s+marques protégés/);
+  // The limits the review found missing.
+  assert.match(en, /only a forecast of the water level\s+and no measurement/);
+  assert.match(fr, /n'ont qu'une prévision de hauteur/);
+  assert.match(en, /about 42\s+hours ahead/);
+  assert.match(fr, /environ 42 heures/);
+  for (const code of PUBLISHED_QUALITY) assert.match(en, new RegExp(`\`${code}\``));
 });

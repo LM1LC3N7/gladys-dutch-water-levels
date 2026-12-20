@@ -9,10 +9,11 @@ Netherlands, from the open WaterWebservices 2.0 of Rijkswaterstaat.
 **Never tested against the real service by a Gladys installation yet.** Not
 a warning system. **Unofficial integration, not affiliated with, nor endorsed
 by, Rijkswaterstaat or the Dutch State.** Source: Rijkswaterstaat,
-WaterWebservices (public domain, Public Domain Mark 1.0).
-"Rijkswaterstaat", "Waterinfo" and the logo of the Dutch State belong to the
-State of the Netherlands: no logo is used, and the name only credits the
-source.
+WaterWebservices (CC0, as Rijkswaterstaat states for the content of the
+WaterWebservices; dataset "Waterinfo Rijkswateren" under the Public Domain
+Mark 1.0 on data.overheid.nl). "Rijkswaterstaat", "Waterinfo" and the logo of
+the Dutch State are or may be protected names or marks: no logo is used, and
+the name only credits the source.
 
 User guide: [English](docs/en.md) · [Français](docs/fr.md).
 
@@ -38,8 +39,11 @@ src/constants.js    endpoints, pacing, bounds, the keys (forever)
 - Every wait runs on the monotonic clock; the instants of the last attempts
   and the pause are written to `/data` before each call, so a restart does
   not read sooner (an unreadable `/data` makes the first read wait an interval). The age of the data is read on the server's `Date`.
-- A value older than 3 hours (measurement) or 12 hours (forecast), a missing
-  value (`999999999`, quality `99`) or a text is unknown, never 0.
+- A value older than 2 hours (measurement) or 12 hours (forecast), a missing
+  value (`999999999`, quality `99`), a quality code Waterinfo does not show
+  (only `00`, `10`, `20`, `25`, `30`, `40` are published) or a text is
+  unknown, never 0. The status is "connected" only while a location has a
+  current level.
 
 ## Development
 
@@ -71,7 +75,7 @@ and the manifest (with its `docker_image` tag) and commit **before** tagging.
 ## Credits
 
 - Data: [Rijkswaterstaat WaterWebservices](https://rijkswaterstaatdata.nl/ondersteuning-extern/waterwebservices/),
-  dataset "Waterinfo Rijkswateren", Public Domain Mark 1.0. Unofficial
+  CC0 (dataset "Waterinfo Rijkswateren": Public Domain Mark 1.0). Unofficial
   integration, not affiliated with Rijkswaterstaat. See
   [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

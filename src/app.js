@@ -91,6 +91,8 @@ export class WaterApp {
     /** Server Date - container clock, from the last answer. */
     this.skew = 0;
     this.config = normalizeConfig();
+    /** True once a configuration from Gladys was applied (before it, nothing is pruned). */
+    this.configured = false;
     this.codes = [];
     this.unresolved = [];
     this.dropped = 0;
@@ -100,6 +102,8 @@ export class WaterApp {
     this.missing = new Set();
     this.lastError = undefined;
     this.forecastFailures = new Set();
+    /** The last count of values dropped for their quality code, logged on change. */
+    this.droppedLogged = new Map();
     this.interval = undefined;
     this.ticking = undefined;
     this.tickGeneration = -1;
@@ -200,12 +204,29 @@ export class WaterApp {
     }
   }
 
+  /**
+   * Forget what belongs to locations no longer configured, so /data stays
+   * small and the 80 entries read back are the current ones. Only once the
+   * configuration is known and every name is resolved (a name waiting for
+   * the catalogue keeps its location).
+   */
+  prune() {
+    if (!this.configured || this.unresolved.length > 0) return;
+    const keep = new Set(this.codes);
+    const s = this.state;
+    for (const map of [s.readings, s.forecasts, s.known, this.forecastMono, this.noForecastMono]) {
+      for (const code of [...map.keys()]) if (!keep.has(code)) map.delete(code);
+    }
+    for (const code of [...s.attempted]) if (!keep.has(code)) s.attempted.delete(code);
+  }
+
   /** Write the state (bounded by the store); resolves whether it was written. */
   save() {
     if (!this.store) {
       return Promise.resolve(false);
     }
     const s = this.state;
+    this.prune();
     const pausedUntil = this.client.pausedUntil();
     s.pause = pausedUntil
       ? { until: this.wallOf(pausedUntil), streak: this.client.pause.streak }
@@ -268,6 +289,7 @@ export class WaterApp {
     const generation = ++this.generation;
     const previous = this.config;
     this.config = normalizeConfig(raw);
+    this.configured = true;
     if (JSON.stringify(previous) !== JSON.stringify(this.config)) {
       this.unknown = new Set();
     }
@@ -483,7 +505,11 @@ export class WaterApp {
     if (generation !== this.generation) return;
     let answer;
     let error;
-    for (let attempt = 0; attempt < 2 && codes.length > 0; attempt += 1) {
+    // A 400 names the unknown codes (the real service names all of them at
+    // once); should it name one at a time, the call is made again until none
+    // is left: each try removes at least one code, so at most one per code.
+    const tries = codes.length + 1;
+    for (let attempt = 0; attempt < tries && codes.length > 0; attempt += 1) {
       try {
         answer = await this.client.latest(codes);
         error = undefined;
@@ -506,7 +532,11 @@ export class WaterApp {
       this.logger.warn(`Read failed: ${error.message}`);
     } else if (answer) {
       this.noteServerDate(answer.serverDate);
-      const readings = answer.body ? parseLatest(answer.body, codes, this.sourceNow()) : new Map();
+      const tally = { quality: 0 };
+      const readings = answer.body
+        ? parseLatest(answer.body, codes, this.sourceNow(), tally)
+        : new Map();
+      this.noteDropped('levels', tally.quality);
       this.missing = new Set();
       for (const code of codes) {
         const reading = readings.get(code);
@@ -518,6 +548,15 @@ export class WaterApp {
       }
     }
     await this.save();
+  }
+
+  /** Log the values dropped for their quality code, when their number changes. */
+  noteDropped(what, count) {
+    if (count === (this.droppedLogged.get(what) ?? 0)) return;
+    this.droppedLogged.set(what, count);
+    if (count > 0) {
+      this.logger.info(`${count} value(s) of the ${what} left out for their quality code`);
+    }
   }
 
   /** A new reading: per plane, a measurement older than the one kept is ignored. */
@@ -541,8 +580,9 @@ export class WaterApp {
 
   /**
    * The forecasts due, one call per location, a second apart. A location
-   * that fails is noted and the round goes on; a 429/5xx (the pause), or
-   * three network failures in a row (the host is down), stop it. Each
+   * that fails (a 5xx included: it waits the hour of a failure alone) is
+   * noted and the round goes on; a 429 (the pause of the host), or three
+   * network or 5xx failures in a row (the host is down), stop it. Each
    * attempt is written to /data before its call.
    */
   async readForecasts(generation, codes) {
@@ -566,7 +606,9 @@ export class WaterApp {
         );
         if (generation !== this.generation) break;
         this.noteServerDate(answer.serverDate);
-        const points = answer.body ? parseForecast(answer.body) : [];
+        const tally = { quality: 0 };
+        const points = answer.body ? parseForecast(answer.body, tally) : [];
+        this.noteDropped(`forecast of ${code}`, tally.quality);
         this.forecastMono.set(code, { mono: this.monotonic(), ok: true });
         this.forecastFailures.delete(code);
         networkFailures = 0;
@@ -581,8 +623,9 @@ export class WaterApp {
         const failure = err instanceof RwsError ? err : new RwsError('answer', 'unexpected answer');
         this.forecastFailures.add(code);
         this.logger.warn(`Forecast of ${code} not read: ${failure.message}`);
-        if (failure.kind === 'limited' || failure.kind === 'server') break;
-        networkFailures = failure.kind === 'network' ? networkFailures + 1 : 0;
+        if (failure.kind === 'limited' || (failure.kind === 'server' && !failure.local)) break;
+        networkFailures =
+          failure.kind === 'network' || failure.kind === 'server' ? networkFailures + 1 : 0;
         if (networkFailures >= MAX_NETWORK_FAILURES) {
           // The host looks down: the locations left wait the hour of a
           // failure too, rather than a call each at the next ticks.
@@ -713,6 +756,25 @@ export class WaterApp {
     return notes;
   }
 
+  /**
+   * No location has a current level: why. The most recent measurement kept
+   * (its location and date), else that the service returned none, else that
+   * nothing was read yet.
+   */
+  whyNoneCurrent() {
+    let latest = null;
+    for (const code of this.codes) {
+      const reading = this.state.readings.get(code);
+      for (const l of reading?.levels ?? []) {
+        if (latest === null || l.time > latest.time) {
+          latest = { name: reading.name || code, time: l.time };
+        }
+      }
+    }
+    if (latest) return T.latestOnly(latest.name, latest.time);
+    return this.lastReadMono === null || this.lastError ? T.notReadYet : T.noneReturned;
+  }
+
   join(texts) {
     return {
       en: texts.map((t) => t.en).join(' '),
@@ -740,8 +802,10 @@ export class WaterApp {
       ...this.notes(),
       SOURCE,
     );
-    const connected = fresh > 0 || (!this.lastError && !pausedUntil && this.readable().length > 0);
-    return this.setStatus(connected, this.join(texts));
+    if (fresh === 0) texts.splice(texts.length - 1, 0, this.whyNoneCurrent());
+    // Connected only while at least one location has a current level: a
+    // frozen feed, a 204 or empty values for hours are never "connected".
+    return this.setStatus(fresh > 0, this.join(texts));
   }
 
   // --- The configuration screen buttons -------------------------------------------------
